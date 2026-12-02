@@ -146,12 +146,6 @@ export function PickupPointSignModal({
                 variant="bordered"
                 onValueChange={setLabel}
               />
-              <div className="text-xs text-default-500 space-y-1">
-                <p className="font-medium text-default-600">ข้อมูลใน QR Code</p>
-                <pre className="bg-default-100 rounded p-2 whitespace-pre-wrap break-all">
-                  {qrValue && JSON.stringify(JSON.parse(qrValue), null, 2)}
-                </pre>
-              </div>
             </div>
           </div>
 
