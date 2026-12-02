@@ -5,7 +5,10 @@ import type { Building, FloorDepartment } from '@/types/porter';
 import { useState, useEffect, useCallback } from 'react';
 import { addToast } from '@heroui/react';
 
-import { convertBuildingFromProto } from '@/lib/porter';
+import {
+  convertBuildingFromProto,
+  convertFloorDepartmentFromProto,
+} from '@/lib/porter';
 
 export type BuildingSavePayload = Omit<
   Building,
@@ -356,8 +359,15 @@ export function useBuildings() {
   );
 
   const handleSaveFloor = useCallback(
-    async (floorData: FloorDepartment) => {
-      if (!selectedBuilding) return;
+    /**
+     * บันทึกคลีนิก/หอผู้ป่วย
+     * @returns FloorDepartment ที่สร้างใหม่ (เฉพาะกรณีเพิ่มใหม่) เพื่อใช้สร้างป้ายจุดรับ-ส่ง
+     *          กรณีแก้ไขจะคืนค่า null
+     */
+    async (floorData: FloorDepartment): Promise<FloorDepartment | null> => {
+      if (!selectedBuilding) return null;
+
+      let createdFloor: FloorDepartment | null = null;
 
       try {
         setIsSavingFloor(true);
@@ -458,6 +468,14 @@ export function useBuildings() {
           const result = await response.json();
 
           if (result.success) {
+            const previousFloorIds = new Set(
+              selectedBuilding.floors.map((f) => f.id),
+            );
+
+            if (result.data?.id) {
+              createdFloor = convertFloorDepartmentFromProto(result.data);
+            }
+
             const buildingsResponse = await fetch('/api/porter/buildings');
             const buildingsResult = await buildingsResponse.json();
 
@@ -475,6 +493,20 @@ export function useBuildings() {
                 if (updatedBuilding) {
                   setSelectedBuilding(updatedBuilding);
                 }
+              }
+
+              // fallback: ถ้า API ไม่คืน id มา ให้หาจุดใหม่จากรายการที่โหลดใหม่
+              if (!createdFloor?.id) {
+                const refreshedBuilding = convertedBuildings.find(
+                  (b: Building) => b.id === selectedBuilding.id,
+                );
+
+                createdFloor =
+                  refreshedBuilding?.floors.find(
+                    (f: FloorDepartment) =>
+                      !previousFloorIds.has(f.id) &&
+                      f.name === floorData.name,
+                  ) || null;
               }
             }
             addToast({
@@ -497,6 +529,8 @@ export function useBuildings() {
         }
 
         setEditingFloor(null);
+
+        return createdFloor;
       } catch (error) {
         addToast({
           title: 'เกิดข้อผิดพลาด',

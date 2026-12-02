@@ -1,8 +1,9 @@
 'use client';
 
 import type { Building, FloorDepartment } from '@/types/porter';
+import type { PickupPointSignTarget } from './components';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Button,
   Card,
@@ -13,7 +14,11 @@ import {
   useDisclosure,
 } from '@heroui/react';
 
-import { BuildingModal, FloorDepartmentModal } from './components';
+import {
+  BuildingModal,
+  FloorDepartmentModal,
+  PickupPointSignModal,
+} from './components';
 import { useBuildings } from './hooks/useBuildings';
 
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -23,6 +28,7 @@ import {
   PlusIcon,
   TrashIcon,
   PencilIcon,
+  PrinterIcon,
 } from '@/components/ui/icons';
 import { CARD_STYLES } from '@/lib/cardStyles';
 import { LOADING_MESSAGES } from '@/lib/constants';
@@ -39,6 +45,15 @@ export default function LocationSettingsPage() {
     onOpen: onFloorModalOpen,
     onClose: onFloorModalClose,
   } = useDisclosure();
+
+  const {
+    isOpen: isSignModalOpen,
+    onOpen: onSignModalOpen,
+    onClose: onSignModalClose,
+  } = useDisclosure();
+  const [signTarget, setSignTarget] = useState<PickupPointSignTarget | null>(
+    null,
+  );
 
   const {
     buildings,
@@ -85,6 +100,37 @@ export default function LocationSettingsPage() {
       handleEditFloor(selectedBuilding, floor);
       onFloorModalOpen();
     }
+  };
+
+  /**
+   * บันทึกคลีนิก/หอผู้ป่วย — ถ้าเป็นการเพิ่มจุดรับ-ส่งใหม่ จะเปิดหน้าสร้างป้าย QR ให้ทันที
+   */
+  const handleSaveFloorWithSign = async (floorData: FloorDepartment) => {
+    const isNew = !editingFloor;
+    const building = selectedBuilding;
+    const created = await handleSaveFloor(floorData);
+
+    if (isNew && created?.id && building) {
+      setSignTarget({
+        buildingId: building.id,
+        buildingName: building.name,
+        floorDepartmentId: created.id,
+        name: created.name || floorData.name,
+      });
+      onSignModalOpen();
+    }
+  };
+
+  /** พิมพ์ป้าย QR ของจุดรับ-ส่งที่มีอยู่แล้ว (พิมพ์ซ้ำ / ป้ายชำรุด) */
+  const handlePrintSignClick = (floor: FloorDepartment) => {
+    if (!selectedBuilding) return;
+    setSignTarget({
+      buildingId: selectedBuilding.id,
+      buildingName: selectedBuilding.name,
+      floorDepartmentId: floor.id,
+      name: floor.name,
+    });
+    onSignModalOpen();
   };
 
   return (
@@ -335,6 +381,18 @@ export default function LocationSettingsPage() {
                         <div className="flex items-center gap-1 shrink-0">
                           <Button
                             isIconOnly
+                            aria-label="พิมพ์ป้าย QR จุดรับ-ส่ง"
+                            color="secondary"
+                            isDisabled={isDeletingFloor === floor.id}
+                            size="sm"
+                            title="พิมพ์ป้าย QR จุดรับ-ส่ง"
+                            variant="light"
+                            onPress={() => handlePrintSignClick(floor)}
+                          >
+                            <PrinterIcon className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            isIconOnly
                             color="primary"
                             isDisabled={
                               isDeletingFloor === floor.id || isSavingFloor
@@ -413,7 +471,16 @@ export default function LocationSettingsPage() {
           onFloorModalClose();
           setEditingFloor(null);
         }}
-        onSave={handleSaveFloor}
+        onSave={handleSaveFloorWithSign}
+      />
+
+      <PickupPointSignModal
+        isOpen={isSignModalOpen}
+        target={signTarget}
+        onClose={() => {
+          onSignModalClose();
+          setSignTarget(null);
+        }}
       />
     </div>
   );
